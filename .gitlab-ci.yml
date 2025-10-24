@@ -1,0 +1,59 @@
+# Utilise une image Docker PHP pour exécuter les jobs
+image: php:8.2
+
+# Définition des étapes du pipeline
+stages:
+  - install
+  - test
+  - build
+
+# 1. Job pour l'installation des dépendances Composer
+install_dependencies:
+  stage: install
+  script:
+    - composer install --no-interaction --prefer-dist
+  # Mise en cache pour accélérer les étapes suivantes
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - vendor/
+
+# 2. Job pour les Tests Unitaires
+unit_tests:
+  stage: test
+  dependencies:
+    - install_dependencies
+  script:
+    # Exécution des tests unitaires et génération du rapport au format JUnit
+    - vendor/bin/phpunit --log-junit reports/phpunit.xml
+  artifacts:
+    when: always # Toujours enregistrer le rapport, même en cas d'échec des tests
+    reports:
+      junit: reports/phpunit.xml
+    paths:
+      - reports/ # Le dossier peut être créé pour stocker les rapports
+  # Les règles ne sont pas nécessaires ici car ils doivent s'exécuter sur toutes les branches
+
+# 3. Job pour la Propreté du Code (Linting)
+code_quality:
+  stage: test
+  dependencies:
+    - install_dependencies
+  script:
+    # Exécution de PHP CodeSniffer
+    - vendor/bin/phpcs --standard=PSR12 --ignore=vendor/ .
+
+# 4. Job pour l'Archivage (Artifact) - Déclenchement conditionnel
+archive_project:
+  stage: build
+  script:
+    # Crée une archive tarball contenant les fichiers de l'application
+    - tar -czf robot-bienvenue.tar.gz index.php
+  artifacts:
+    name: "robot-bienvenue-$CI_COMMIT_REF_SLUG"
+    paths:
+      - robot-bienvenue.tar.gz
+    expire_in: 1 week
+  # Règle pour exécuter ce job UNIQUEMENT sur la branche principale (main)
+  rules:
+    - if: $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH # $CI_DEFAULT_BRANCH est généralement 'main'
